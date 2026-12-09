@@ -1,1 +1,195 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <title>Spin Wheel Hadiah — Mahadewa.id</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: radial-gradient(circle at top, #fff5f5 0%, #f4f4f5 55%, #e4e4e7 100%); }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    .pointer-bounce { transition: transform 0.08s ease-out; }
+    @keyframes pulseGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0.45); } 50% { box-shadow: 0 0 0 12px rgba(220,38,38,0); } }
+    .btn-spin-glow { animation: pulseGlow 2.2s infinite; }
+  </style>
+</head>
+<body class="min-h-screen text-zinc-900 antialiased flex items-center justify-center px-4 py-8">
+  <main id="wheelCard" class="max-w-xl w-full bg-white rounded-3xl shadow-2xl border border-zinc-200/80 p-6 sm:p-8 flex flex-col items-center relative overflow-hidden">
+    <span class="inline-block bg-red-600 text-white font-extrabold px-4 py-1 rounded-full text-xs mb-2">mahadewa.id</span>
+    <h1 class="text-xl sm:text-2xl font-black text-zinc-900">Spin Wheel SHINE 2026</h1>
+    <p id="visitorGreeting" class="text-xs sm:text-sm text-zinc-500 mb-4">Putar roda &amp; menangkan hadiah pilihan!</p>
 
+    <div class="relative z-20 -mb-5">
+      <div id="wheelPointer" class="pointer-bounce origin-top">
+        <svg width="46" height="54" viewBox="0 0 46 54" fill="none">
+          <path d="M23 52L4 14C1.5 8.5 5.5 2 11.5 2H34.5C40.5 2 44.5 8.5 42 14L23 52Z" fill="#DC2626" stroke="#FFFFFF" stroke-width="4"/>
+          <circle cx="23" cy="14" r="5" fill="#FACC15"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="relative z-10 w-full max-w-[400px] aspect-square flex items-center justify-center">
+      <canvas id="wheelCanvas" width="520" height="520" class="w-full h-full drop-shadow-2xl"></canvas>
+      <button id="centerSpinBtn" type="button" class="absolute w-20 h-20 rounded-full bg-white border-4 border-red-600 shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition">
+        <span class="text-xs font-black text-red-600">PUTAR</span>
+      </button>
+    </div>
+
+    <button id="spinBtn" type="button" class="btn-spin-glow mt-6 w-full sm:w-auto min-w-[240px] px-8 py-3.5 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-black text-base shadow-lg transition disabled:opacity-50">
+      🎡 PUTAR RODA SEKARANG!
+    </button>
+  </main>
+
+  <div id="lockedMsg" class="hidden max-w-md w-full bg-white rounded-3xl shadow-xl p-8 text-center">
+    <p class="text-3xl mb-2">🔒</p>
+    <h2 class="text-lg font-black text-zinc-900">Spin Wheel Dinonaktifkan Admin</h2>
+    <p class="text-xs text-zinc-500 mt-1">Silakan aktifkan kembali melalui admin.html.</p>
+  </div>
+
+  <div id="winnerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-7 text-center shadow-2xl">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center text-3xl">🎁</div>
+      <p class="text-xs font-extrabold uppercase tracking-widest text-red-600 mb-1">Selamat! Kamu Mendapatkan</p>
+      <h3 id="winnerName" class="text-2xl sm:text-3xl font-black text-zinc-900 mb-2">Hadiah</h3>
+      <p class="text-sm text-zinc-500 mb-6">Tunjukkan layar ini ke tim <strong>mahadewa.id</strong> untuk klaim hadiahmu.</p>
+      <button id="closeWinnerBtn" type="button" class="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm">Tutup</button>
+    </div>
+  </div>
+
+  <script>
+
+const KEYS = {
+  prizes: "mahadewa_sw_prizes_v3",
+  visitors: "mahadewa_sw_visitors_v3",
+  history: "mahadewa_sw_history_v3",
+  settings: "mahadewa_sw_settings_v3"
+};
+const DEFAULT_SETTINGS = {
+  adminPin: "2026",
+  qrUrl: "https://mahadewa.id",
+  sheetWebhookUrl: "",
+  soundEnabled: true,
+  allowQr: true,
+  allowForm: true,
+  allowSpin: true,
+  redirectAfterForm: true
+};
+const DEFAULT_PRIZES = [
+  { id: 1, name: "TWS Robot Encobuds 4", weight: 1, color: "#DC2626", text: "#FFFFFF" },
+  { id: 2, name: "Converter NODX 7in1", weight: 1, color: "#18181B", text: "#FFFFFF" },
+  { id: 3, name: "Gantungan Kunci Logitech", weight: 2, color: "#F59E0B", text: "#18181B" },
+  { id: 4, name: "Kaos Acer", weight: 1, color: "#FFFFFF", text: "#18181B" },
+  { id: 5, name: "Mouse Robot M270", weight: 1, color: "#B91C1C", text: "#FFFFFF" },
+  { id: 6, name: "Kipas Mahadewa", weight: 2, color: "#27272A", text: "#FACC15" },
+  { id: 7, name: "Pensil Logitech", weight: 3, color: "#E11D48", text: "#FFFFFF" }
+];
+function loadLS(k, fb) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch { return fb; } }
+function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.settings, {})); }
+
+    const settings = getSettings();
+    if (!settings.allowSpin) {
+      document.getElementById("wheelCard").classList.add("hidden");
+      document.getElementById("lockedMsg").classList.remove("hidden");
+    }
+    const params = new URLSearchParams(window.location.search);
+    const visitorName = params.get("visitor");
+    if (visitorName) document.getElementById("visitorGreeting").textContent = "Halo " + visitorName + ", putar roda untuk hadiahmu!";
+
+    let prizes = loadLS(KEYS.prizes, DEFAULT_PRIZES);
+    let currentAngle = 0, isSpinning = false, audioCtx = null, bulbPhase = 0;
+    const canvas = document.getElementById("wheelCanvas"), ctx = canvas.getContext("2d");
+    const spinBtn = document.getElementById("spinBtn"), pointer = document.getElementById("wheelPointer");
+
+    function initAudio() { if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); } if (audioCtx && audioCtx.state === "suspended") audioCtx.resume(); }
+    function playTick() {
+      if (!getSettings().soundEnabled || !audioCtx) return;
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "triangle"; o.frequency.setValueAtTime(780, audioCtx.currentTime); o.frequency.exponentialRampToValueAtTime(280, audioCtx.currentTime + 0.035);
+      g.gain.setValueAtTime(0.14, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
+      o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.045);
+    }
+    function playWin() {
+      if (!getSettings().soundEnabled || !audioCtx) return;
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain(), st = audioCtx.currentTime + i * 0.09;
+        o.frequency.setValueAtTime(f, st); g.gain.setValueAtTime(0.18, st); g.gain.exponentialRampToValueAtTime(0.001, st + 0.35);
+        o.connect(g); g.connect(audioCtx.destination); o.start(st); o.stop(st + 0.36);
+      });
+    }
+
+    function drawWheel() {
+      prizes = loadLS(KEYS.prizes, DEFAULT_PRIZES);
+      const cx = 260, cy = 260, outerR = 248, wheelR = 228;
+      ctx.clearRect(0, 0, 520, 520);
+      ctx.beginPath(); ctx.arc(cx, cy, outerR, 0, Math.PI * 2); ctx.fillStyle = "#18181B"; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = "#F59E0B"; ctx.stroke();
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 238, cy + Math.sin(a) * 238, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = (i + bulbPhase) % 2 === 0 ? "#FACC15" : "#71717A"; ctx.fill();
+      }
+      const slice = (Math.PI * 2) / prizes.length;
+      prizes.forEach((p, i) => {
+        const st = currentAngle + i * slice - Math.PI / 2, en = st + slice;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, wheelR, st, en); ctx.closePath();
+        ctx.fillStyle = p.color; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = "#E4E4E7"; ctx.stroke();
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(st + slice / 2); ctx.textAlign = "right"; ctx.fillStyle = p.text;
+        ctx.font = `800 ${prizes.length > 6 ? 14 : 16}px Inter, sans-serif`;
+        const w = p.name.split(" ");
+        if (w.length >= 2 && p.name.length > 13) { const m = Math.ceil(w.length / 2); ctx.fillText(w.slice(0, m).join(" "), wheelR - 18, -3); ctx.fillText(w.slice(m).join(" "), wheelR - 18, 16); }
+        else ctx.fillText(p.name, wheelR - 18, 6);
+        ctx.restore();
+      });
+    }
+
+    function spin() {
+      if (isSpinning || prizes.length < 2) return;
+      initAudio(); isSpinning = true; spinBtn.disabled = true;
+      const tot = prizes.reduce((s, p) => s + Math.max(1, Number(p.weight) || 1), 0);
+      let r = Math.random() * tot, idx = 0;
+      for (let i = 0; i < prizes.length; i++) { r -= Math.max(1, Number(prizes[i].weight) || 1); if (r <= 0) { idx = i; break; } }
+      const slice = (Math.PI * 2) / prizes.length;
+      const des = (Math.PI * 2 - (idx + 0.5) * slice + (Math.random() - 0.5) * slice * 0.55) % (Math.PI * 2);
+      const cur = ((currentAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      let delta = des - cur; if (delta < 0) delta += Math.PI * 2;
+      const totalDelta = (5 + Math.floor(Math.random() * 3)) * Math.PI * 2 + delta;
+      const startA = currentAngle, startT = performance.now();
+      let lastS = -1;
+      function anim(now) {
+        const t = Math.min(1, (now - startT) / 4800);
+        currentAngle = startA + totalDelta * (1 - Math.pow(1 - t, 5));
+        const curS = Math.floor(((((-currentAngle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / slice);
+        if (curS !== lastS) { lastS = curS; playTick(); pointer.style.transform = "rotate(-14deg)"; setTimeout(() => pointer.style.transform = "rotate(0deg)", 55); }
+        drawWheel();
+        if (t < 1) requestAnimationFrame(anim);
+        else {
+          isSpinning = false; spinBtn.disabled = false;
+          const w = prizes[idx];
+          const hist = loadLS(KEYS.history, []);
+          hist.unshift({ name: w.name, time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) });
+          saveLS(KEYS.history, hist);
+          const vis = loadLS(KEYS.visitors, []);
+          if (vis.length > 0 && !vis[0].prize) { vis[0].prize = w.name; saveLS(KEYS.visitors, vis); }
+          playWin();
+          if (typeof confetti === "function") confetti({ particleCount: 90, spread: 75, origin: { y: 0.55 } });
+          document.getElementById("winnerName").textContent = w.name;
+          document.getElementById("winnerModal").classList.remove("hidden");
+          document.getElementById("winnerModal").classList.add("flex");
+        }
+      }
+      requestAnimationFrame(anim);
+    }
+    spinBtn.addEventListener("click", spin);
+    document.getElementById("centerSpinBtn").addEventListener("click", spin);
+    document.getElementById("closeWinnerBtn").addEventListener("click", () => { document.getElementById("winnerModal").classList.add("hidden"); document.getElementById("winnerModal").classList.remove("flex"); });
+    setInterval(() => { bulbPhase = (bulbPhase + 1) % 2; if (!isSpinning) drawWheel(); }, 500);
+    window.addEventListener("storage", drawWheel);
+    drawWheel();
+  </script>
+</body>
+</html>
