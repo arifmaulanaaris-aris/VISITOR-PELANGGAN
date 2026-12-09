@@ -78,6 +78,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 class="text-base font-extrabold">2. Data Pengunjung (<span id="vCount">0</span>)</h2>
             <div class="flex gap-2">
+              <button id="syncSheetBtn" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">☁️ Simpan ke Spreadsheet</button>
               <button id="exportXlsxBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">📥 Download Excel (.xlsx)</button>
               <button id="clearVisBtn" type="button" class="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold">Hapus</button>
             </div>
@@ -85,7 +86,7 @@
           <div class="overflow-x-auto border border-zinc-200 rounded-2xl">
             <table class="w-full text-left text-xs">
               <thead class="bg-zinc-50 border-b border-zinc-200 font-bold text-zinc-600">
-                <tr><th class="p-2.5">Waktu</th><th class="p-2.5">Nama</th><th class="p-2.5">No. WA</th><th class="p-2.5">Instansi</th><th class="p-2.5">Minat</th><th class="p-2.5">Hadiah</th></tr>
+                <tr><th class="p-2.5">Waktu</th><th class="p-2.5">Nama</th><th class="p-2.5">No. WA</th><th class="p-2.5">Instansi</th><th class="p-2.5">Minat</th></tr>
               </thead>
               <tbody id="vBody" class="divide-y divide-zinc-100"></tbody>
             </table>
@@ -200,8 +201,8 @@ function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.
       const v = loadLS(KEYS.visitors, []);
       document.getElementById("vCount").textContent = v.length;
       document.getElementById("vBody").innerHTML = v.length ? v.map(x => `
-        <tr><td class="p-2.5">${esc(x.time)}</td><td class="p-2.5 font-bold">${esc(x.name)}</td><td class="p-2.5">${esc(x.phone)}</td><td class="p-2.5">${esc(x.campus||"-")}</td><td class="p-2.5">${esc(x.interest)}</td><td class="p-2.5 font-bold text-red-600">${esc(x.prize||"-")}</td></tr>
-      `).join("") : '<tr><td colspan="6" class="p-4 text-center text-zinc-400">Belum ada data.</td></tr>';
+        <tr><td class="p-2.5">${esc(x.time)}</td><td class="p-2.5 font-bold">${esc(x.name)}</td><td class="p-2.5">${esc(x.phone)}</td><td class="p-2.5">${esc(x.campus||"-")}</td><td class="p-2.5">${esc(x.interest)}</td></tr>
+      `).join("") : '<tr><td colspan="5" class="p-4 text-center text-zinc-400">Belum ada data.</td></tr>';
     }
 
     function renderHistory() {
@@ -247,9 +248,44 @@ function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.
     document.getElementById("clearHistBtn").addEventListener("click", () => { saveLS(KEYS.history, []); renderHistory(); });
     document.getElementById("exportXlsxBtn").addEventListener("click", () => {
       const v = loadLS(KEYS.visitors, []);
-      const ws = XLSX.utils.json_to_sheet(v.length ? v : [{ Info: "Kosong" }]);
-      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Pengunjung");
-      XLSX.writeFile(wb, "Data_Pengunjung_Mahadewa.xlsx");
+      const rows = v.map((x, i) => ({
+        "No": i + 1,
+        "Waktu": x.time,
+        "Nama Lengkap": x.name,
+        "No. WhatsApp": x.phone,
+        "Kampus / Instansi": x.campus || "-",
+        "Minat Produk": x.interest
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: "Kosong" }]);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Buku Tamu Pengunjung");
+      XLSX.writeFile(wb, "Buku_Tamu_Pengunjung_Mahadewa.xlsx");
+    });
+
+    document.getElementById("syncSheetBtn").addEventListener("click", async () => {
+      const url = getSettings().sheetWebhookUrl;
+      const btn = document.getElementById("syncSheetBtn");
+      if (!url) {
+        btn.textContent = "Isi URL Apps Script dulu!";
+        setTimeout(() => { btn.textContent = "☁️ Simpan ke Spreadsheet"; }, 2200);
+        return;
+      }
+      const v = loadLS(KEYS.visitors, []);
+      if (!v.length) return;
+      btn.disabled = true;
+      btn.textContent = "Mengirim...";
+      try {
+        await fetch(url, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ rows: v.map(x => ({ time: x.time, name: x.name, phone: x.phone, campus: x.campus || "-", interest: x.interest })) })
+        });
+        btn.textContent = "✅ Terkirim ke Sheet!";
+      } catch {
+        btn.textContent = "❌ Gagal Kirim";
+      }
+      btn.disabled = false;
+      setTimeout(() => { btn.textContent = "☁️ Simpan ke Spreadsheet"; }, 2500);
     });
   </script>
 </body>
