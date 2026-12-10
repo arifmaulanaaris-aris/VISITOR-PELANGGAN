@@ -22,7 +22,7 @@
   <main id="wheelCard" class="max-w-xl w-full bg-white rounded-3xl shadow-2xl border border-zinc-200/80 p-6 sm:p-8 flex flex-col items-center relative overflow-hidden">
     <span class="inline-block bg-red-600 text-white font-extrabold px-4 py-1 rounded-full text-xs mb-2">mahadewa.id</span>
     <h1 class="text-xl sm:text-2xl font-black text-zinc-900">Spin Wheel SHINE 2026</h1>
-    <p id="visitorGreeting" class="text-xs sm:text-sm text-zinc-500 mb-4">Putar roda &amp; menangkan hadiah pilihan!</p>
+    <p class="text-xs sm:text-sm text-zinc-500 mb-4">Putar roda &amp; menangkan hadiah pilihan!</p>
 
     <div class="relative z-20 -mb-5">
       <div id="wheelPointer" class="pointer-bounce origin-top">
@@ -48,7 +48,7 @@
   <div id="lockedMsg" class="hidden max-w-md w-full bg-white rounded-3xl shadow-xl p-8 text-center">
     <p class="text-3xl mb-2">🔒</p>
     <h2 class="text-lg font-black text-zinc-900">Spin Wheel Dinonaktifkan Admin</h2>
-    <p class="text-xs text-zinc-500 mt-1">Silakan aktifkan kembali melalui admin.html.</p>
+    <p class="text-xs text-zinc-500 mt-1">Otomatis aktif kembali begitu dibuka dari admin.html.</p>
   </div>
 
   <div id="winnerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4">
@@ -63,59 +63,94 @@
 
   <script>
 
+// TEMPEL URL WEB APP GOOGLE APPS SCRIPT ANDA DI BAWAH INI AGAR SEMUA PERANGKAT TERSINKRON REAL-TIME:
+const DEFAULT_GAS_URL = "";
+
 const KEYS = {
-  prizes: "mahadewa_sw_prizes_v3",
-  visitors: "mahadewa_sw_visitors_v3",
-  history: "mahadewa_sw_history_v3",
-  settings: "mahadewa_sw_settings_v3"
+  gasUrl: "mahadewa_gas_url_v4",
+  config: "mahadewa_config_v4",
+  visitors: "mahadewa_visitors_v4"
 };
-const DEFAULT_SETTINGS = {
+const DEFAULT_CONFIG = {
   adminPin: "2026",
   qrUrl: "https://mahadewa.id",
-  sheetWebhookUrl: "",
-  soundEnabled: true,
   allowQr: true,
   allowForm: true,
   allowSpin: true,
-  redirectAfterForm: true
+  soundEnabled: true,
+  prizes: [
+    { id: 1, name: "TWS Robot Encobuds 4", weight: 1, color: "#DC2626", text: "#FFFFFF" },
+    { id: 2, name: "Converter NODX 7in1", weight: 1, color: "#18181B", text: "#FFFFFF" },
+    { id: 3, name: "Gantungan Kunci Logitech", weight: 2, color: "#F59E0B", text: "#18181B" },
+    { id: 4, name: "Kaos Acer", weight: 1, color: "#FFFFFF", text: "#18181B" },
+    { id: 5, name: "Mouse Robot M270", weight: 1, color: "#B91C1C", text: "#FFFFFF" },
+    { id: 6, name: "Kipas Mahadewa", weight: 2, color: "#27272A", text: "#FACC15" },
+    { id: 7, name: "Pensil Logitech", weight: 3, color: "#E11D48", text: "#FFFFFF" }
+  ],
+  history: []
 };
-const DEFAULT_PRIZES = [
-  { id: 1, name: "TWS Robot Encobuds 4", weight: 1, color: "#DC2626", text: "#FFFFFF" },
-  { id: 2, name: "Converter NODX 7in1", weight: 1, color: "#18181B", text: "#FFFFFF" },
-  { id: 3, name: "Gantungan Kunci Logitech", weight: 2, color: "#F59E0B", text: "#18181B" },
-  { id: 4, name: "Kaos Acer", weight: 1, color: "#FFFFFF", text: "#18181B" },
-  { id: 5, name: "Mouse Robot M270", weight: 1, color: "#B91C1C", text: "#FFFFFF" },
-  { id: 6, name: "Kipas Mahadewa", weight: 2, color: "#27272A", text: "#FACC15" },
-  { id: 7, name: "Pensil Logitech", weight: 3, color: "#E11D48", text: "#FFFFFF" }
-];
 function loadLS(k, fb) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch { return fb; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
-function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.settings, {})); }
-
-    const settings = getSettings();
-    if (!settings.allowSpin) {
-      document.getElementById("wheelCard").classList.add("hidden");
-      document.getElementById("lockedMsg").classList.remove("hidden");
+function getGasUrl() {
+  const u = new URLSearchParams(window.location.search).get("gas");
+  if (u) { saveLS(KEYS.gasUrl, u); return u; }
+  return DEFAULT_GAS_URL || loadLS(KEYS.gasUrl, "");
+}
+function getLocalConfig() {
+  const saved = loadLS(KEYS.config, {});
+  return Object.assign({}, DEFAULT_CONFIG, saved, {
+    prizes: Array.isArray(saved.prizes) && saved.prizes.length ? saved.prizes : DEFAULT_CONFIG.prizes,
+    history: Array.isArray(saved.history) ? saved.history : []
+  });
+}
+async function fetchCloudState() {
+  const url = getGasUrl();
+  if (!url) return null;
+  try {
+    const res = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && data.status === "ok") {
+      if (data.config && Object.keys(data.config).length) {
+        const merged = Object.assign({}, DEFAULT_CONFIG, data.config);
+        saveLS(KEYS.config, merged);
+      }
+      if (Array.isArray(data.visitors)) {
+        saveLS(KEYS.visitors, data.visitors);
+      }
+      return data;
     }
-    const params = new URLSearchParams(window.location.search);
-    const visitorName = params.get("visitor");
-    if (visitorName) document.getElementById("visitorGreeting").textContent = "Halo " + visitorName + ", putar roda untuk hadiahmu!";
+  } catch {}
+  return null;
+}
+async function postCloud(payload) {
+  const url = getGasUrl();
+  if (!url) return false;
+  try {
+    await fetch(url, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    return true;
+  } catch { return false; }
+}
 
-    let prizes = loadLS(KEYS.prizes, DEFAULT_PRIZES);
     let currentAngle = 0, isSpinning = false, audioCtx = null, bulbPhase = 0;
     const canvas = document.getElementById("wheelCanvas"), ctx = canvas.getContext("2d");
     const spinBtn = document.getElementById("spinBtn"), pointer = document.getElementById("wheelPointer");
 
     function initAudio() { if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); } if (audioCtx && audioCtx.state === "suspended") audioCtx.resume(); }
     function playTick() {
-      if (!getSettings().soundEnabled || !audioCtx) return;
+      if (!getLocalConfig().soundEnabled || !audioCtx) return;
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       o.type = "triangle"; o.frequency.setValueAtTime(780, audioCtx.currentTime); o.frequency.exponentialRampToValueAtTime(280, audioCtx.currentTime + 0.035);
       g.gain.setValueAtTime(0.14, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
       o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.045);
     }
     function playWin() {
-      if (!getSettings().soundEnabled || !audioCtx) return;
+      if (!getLocalConfig().soundEnabled || !audioCtx) return;
       [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
         const o = audioCtx.createOscillator(), g = audioCtx.createGain(), st = audioCtx.currentTime + i * 0.09;
         o.frequency.setValueAtTime(f, st); g.gain.setValueAtTime(0.18, st); g.gain.exponentialRampToValueAtTime(0.001, st + 0.35);
@@ -124,7 +159,15 @@ function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.
     }
 
     function drawWheel() {
-      prizes = loadLS(KEYS.prizes, DEFAULT_PRIZES);
+      const cfg = getLocalConfig();
+      if (!cfg.allowSpin) {
+        document.getElementById("wheelCard").classList.add("hidden");
+        document.getElementById("lockedMsg").classList.remove("hidden");
+        return;
+      }
+      document.getElementById("wheelCard").classList.remove("hidden");
+      document.getElementById("lockedMsg").classList.add("hidden");
+      const prizes = cfg.prizes;
       const cx = 260, cy = 260, outerR = 248, wheelR = 228;
       ctx.clearRect(0, 0, 520, 520);
       ctx.beginPath(); ctx.arc(cx, cy, outerR, 0, Math.PI * 2); ctx.fillStyle = "#18181B"; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = "#F59E0B"; ctx.stroke();
@@ -148,6 +191,8 @@ function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.
     }
 
     function spin() {
+      const cfg = getLocalConfig();
+      const prizes = cfg.prizes;
       if (isSpinning || prizes.length < 2) return;
       initAudio(); isSpinning = true; spinBtn.disabled = true;
       const tot = prizes.reduce((s, p) => s + Math.max(1, Number(p.weight) || 1), 0);
@@ -170,11 +215,10 @@ function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.
         else {
           isSpinning = false; spinBtn.disabled = false;
           const w = prizes[idx];
-          const hist = loadLS(KEYS.history, []);
-          hist.unshift({ name: w.name, time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) });
-          saveLS(KEYS.history, hist);
-          const vis = loadLS(KEYS.visitors, []);
-          if (vis.length > 0 && !vis[0].prize) { vis[0].prize = w.name; saveLS(KEYS.visitors, vis); }
+          const latest = getLocalConfig();
+          latest.history.unshift({ name: w.name, time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) });
+          saveLS(KEYS.config, latest);
+          postCloud({ action: "save_config", config: latest });
           playWin();
           if (typeof confetti === "function") confetti({ particleCount: 90, spread: 75, origin: { y: 0.55 } });
           document.getElementById("winnerName").textContent = w.name;
@@ -187,9 +231,12 @@ function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.
     spinBtn.addEventListener("click", spin);
     document.getElementById("centerSpinBtn").addEventListener("click", spin);
     document.getElementById("closeWinnerBtn").addEventListener("click", () => { document.getElementById("winnerModal").classList.add("hidden"); document.getElementById("winnerModal").classList.remove("flex"); });
+    async function syncLoop() { if (!isSpinning) { await fetchCloudState(); drawWheel(); } }
     setInterval(() => { bulbPhase = (bulbPhase + 1) % 2; if (!isSpinning) drawWheel(); }, 500);
+    setInterval(syncLoop, 4000);
     window.addEventListener("storage", drawWheel);
     drawWheel();
+    syncLoop();
   </script>
 </body>
 </html>
