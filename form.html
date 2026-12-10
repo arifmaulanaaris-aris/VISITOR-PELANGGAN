@@ -17,7 +17,7 @@
     <div class="text-center mb-6">
       <span class="inline-block bg-red-600 text-white font-extrabold px-4 py-1 rounded-full text-xs mb-2">mahadewa.id</span>
       <h1 class="text-xl sm:text-2xl font-black text-zinc-900">Form Pengunjung</h1>
-      <p class="text-xs sm:text-sm text-zinc-500 mt-1">Isi data singkat di bawah untuk mengikuti Spin Wheel SHINE 2026</p>
+      <p class="text-xs sm:text-sm text-zinc-500 mt-1">Isi buku tamu singkat di bawah ini</p>
     </div>
     <form id="visitorForm" class="space-y-3.5">
       <div>
@@ -54,47 +54,103 @@
   </div>
   <script>
 
+// TEMPEL URL WEB APP GOOGLE APPS SCRIPT ANDA DI BAWAH INI AGAR SEMUA PERANGKAT TERSINKRON REAL-TIME:
+const DEFAULT_GAS_URL = "";
+
 const KEYS = {
-  prizes: "mahadewa_sw_prizes_v3",
-  visitors: "mahadewa_sw_visitors_v3",
-  history: "mahadewa_sw_history_v3",
-  settings: "mahadewa_sw_settings_v3"
+  gasUrl: "mahadewa_gas_url_v4",
+  config: "mahadewa_config_v4",
+  visitors: "mahadewa_visitors_v4"
 };
-const DEFAULT_SETTINGS = {
+const DEFAULT_CONFIG = {
   adminPin: "2026",
   qrUrl: "https://mahadewa.id",
-  sheetWebhookUrl: "",
-  soundEnabled: true,
   allowQr: true,
   allowForm: true,
   allowSpin: true,
-  redirectAfterForm: true
+  soundEnabled: true,
+  prizes: [
+    { id: 1, name: "TWS Robot Encobuds 4", weight: 1, color: "#DC2626", text: "#FFFFFF" },
+    { id: 2, name: "Converter NODX 7in1", weight: 1, color: "#18181B", text: "#FFFFFF" },
+    { id: 3, name: "Gantungan Kunci Logitech", weight: 2, color: "#F59E0B", text: "#18181B" },
+    { id: 4, name: "Kaos Acer", weight: 1, color: "#FFFFFF", text: "#18181B" },
+    { id: 5, name: "Mouse Robot M270", weight: 1, color: "#B91C1C", text: "#FFFFFF" },
+    { id: 6, name: "Kipas Mahadewa", weight: 2, color: "#27272A", text: "#FACC15" },
+    { id: 7, name: "Pensil Logitech", weight: 3, color: "#E11D48", text: "#FFFFFF" }
+  ],
+  history: []
 };
-const DEFAULT_PRIZES = [
-  { id: 1, name: "TWS Robot Encobuds 4", weight: 1, color: "#DC2626", text: "#FFFFFF" },
-  { id: 2, name: "Converter NODX 7in1", weight: 1, color: "#18181B", text: "#FFFFFF" },
-  { id: 3, name: "Gantungan Kunci Logitech", weight: 2, color: "#F59E0B", text: "#18181B" },
-  { id: 4, name: "Kaos Acer", weight: 1, color: "#FFFFFF", text: "#18181B" },
-  { id: 5, name: "Mouse Robot M270", weight: 1, color: "#B91C1C", text: "#FFFFFF" },
-  { id: 6, name: "Kipas Mahadewa", weight: 2, color: "#27272A", text: "#FACC15" },
-  { id: 7, name: "Pensil Logitech", weight: 3, color: "#E11D48", text: "#FFFFFF" }
-];
 function loadLS(k, fb) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch { return fb; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
-function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.settings, {})); }
-
-    const s = getSettings();
-    if (!s.allowForm) {
-      document.getElementById("formCard").classList.add("hidden");
-      document.getElementById("lockedMsg").classList.remove("hidden");
+function getGasUrl() {
+  const u = new URLSearchParams(window.location.search).get("gas");
+  if (u) { saveLS(KEYS.gasUrl, u); return u; }
+  return DEFAULT_GAS_URL || loadLS(KEYS.gasUrl, "");
+}
+function getLocalConfig() {
+  const saved = loadLS(KEYS.config, {});
+  return Object.assign({}, DEFAULT_CONFIG, saved, {
+    prizes: Array.isArray(saved.prizes) && saved.prizes.length ? saved.prizes : DEFAULT_CONFIG.prizes,
+    history: Array.isArray(saved.history) ? saved.history : []
+  });
+}
+async function fetchCloudState() {
+  const url = getGasUrl();
+  if (!url) return null;
+  try {
+    const res = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && data.status === "ok") {
+      if (data.config && Object.keys(data.config).length) {
+        const merged = Object.assign({}, DEFAULT_CONFIG, data.config);
+        saveLS(KEYS.config, merged);
+      }
+      if (Array.isArray(data.visitors)) {
+        saveLS(KEYS.visitors, data.visitors);
+      }
+      return data;
     }
+  } catch {}
+  return null;
+}
+async function postCloud(payload) {
+  const url = getGasUrl();
+  if (!url) return false;
+  try {
+    await fetch(url, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    return true;
+  } catch { return false; }
+}
+
+    function applyAccess() {
+      const cfg = getLocalConfig();
+      if (!cfg.allowForm) {
+        document.getElementById("formCard").classList.add("hidden");
+        document.getElementById("lockedMsg").classList.remove("hidden");
+      } else {
+        document.getElementById("formCard").classList.remove("hidden");
+        document.getElementById("lockedMsg").classList.add("hidden");
+      }
+    }
+    async function syncAccess() { await fetchCloudState(); applyAccess(); }
+    applyAccess();
+    syncAccess();
+    setInterval(syncAccess, 5000);
+
     document.getElementById("visitorForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const btn = document.getElementById("submitBtn");
       const msg = document.getElementById("statusMsg");
       btn.disabled = true;
-      btn.textContent = "Menyimpan...";
+      btn.textContent = "Menyimpan ke Spreadsheet...";
       const payload = {
+        action: "add_visitor",
         time: new Date().toLocaleString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }),
         name: document.getElementById("vName").value.trim(),
         phone: document.getElementById("vPhone").value.trim(),
@@ -105,19 +161,10 @@ function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.
       visitors.unshift(payload);
       saveLS(KEYS.visitors, visitors);
 
-      const cur = getSettings();
-      if (cur.sheetWebhookUrl) {
-        try {
-          await fetch(cur.sheetWebhookUrl, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(payload)
-          });
-        } catch {}
-      }
-
-      msg.textContent = "✅ Terima kasih! Data Anda berhasil tersimpan. Silakan ke booth Mahadewa.id untuk memutar Spin Wheel!";
+      const sent = await postCloud(payload);
+      msg.textContent = sent
+        ? "✅ Terima kasih! Data Anda langsung tersimpan ke buku tamu & Spreadsheet!"
+        : "✅ Data tersimpan di perangkat. (Isi DEFAULT_GAS_URL agar tersinkron ke Spreadsheet)";
       msg.classList.remove("hidden");
       btn.disabled = false;
       btn.textContent = "KIRIM DATA";
