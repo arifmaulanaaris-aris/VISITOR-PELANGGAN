@@ -14,11 +14,10 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body class="min-h-screen text-zinc-900 antialiased px-4 py-6">
-  <!-- Login Gate -->
   <div id="loginGate" class="max-w-sm mx-auto mt-16 bg-white rounded-3xl shadow-2xl border border-zinc-200 p-7 text-center">
     <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center text-2xl">🔐</div>
     <h1 class="text-xl font-black text-zinc-900">Login Admin Mahadewa.id</h1>
-    <p class="text-xs text-zinc-500 mt-1 mb-4">Pusat kontrol untuk QR Code, Form, Spin Wheel &amp; Data Pengunjung</p>
+    <p class="text-xs text-zinc-500 mt-1 mb-4">Pusat kontrol real-time lintas perangkat</p>
     <form id="loginForm" class="space-y-3">
       <input id="pinInput" type="password" inputmode="numeric" placeholder="Masukkan PIN Admin..." class="w-full px-4 py-2.5 rounded-xl border border-zinc-200 text-center font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-red-500" />
       <p id="pinErr" class="hidden text-xs font-semibold text-red-600">PIN salah!</p>
@@ -26,14 +25,13 @@
     </form>
   </div>
 
-  <!-- Admin Dashboard -->
   <div id="adminDash" class="hidden max-w-6xl mx-auto space-y-6">
     <header class="bg-white rounded-3xl shadow-md border border-zinc-200/80 p-5 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <span class="bg-red-600 text-white font-extrabold px-4 py-1.5 rounded-full text-sm">mahadewa.id</span>
         <div>
           <h1 class="text-lg sm:text-xl font-black">Admin Pusat Kontrol</h1>
-          <p class="text-xs text-zinc-500">Kontrol hak akses, QR URL, Spreadsheet, hadiah &amp; suara</p>
+          <p id="syncBadge" class="text-xs text-emerald-600 font-semibold">● Auto-sinkron aktif (tiap 4 detik)</p>
         </div>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -44,10 +42,9 @@
     </header>
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <!-- Left: Kontrol Akses, QR, Spreadsheet & Data Pengunjung -->
       <div class="lg:col-span-7 space-y-6">
         <section class="bg-white rounded-3xl shadow-lg border border-zinc-200/80 p-5 space-y-4">
-          <h2 class="text-base font-extrabold">1. Kontrol Akses &amp; Integrasi</h2>
+          <h2 class="text-base font-extrabold">1. Kontrol Hak Akses &amp; Sinkronisasi Cloud</h2>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-semibold">
             <label class="flex items-center justify-between p-3 rounded-xl bg-zinc-50 border border-zinc-200">
               <span>Aktifkan qrcode.html</span><input id="allowQr" type="checkbox" class="w-4 h-4 accent-red-600" />
@@ -63,22 +60,23 @@
             </label>
           </div>
           <div>
-            <label class="block text-xs font-bold text-zinc-700 mb-1" for="qrUrlInput">Link Tujuan Barcode QR (qrcode.html)</label>
+            <label class="block text-xs font-bold text-zinc-700 mb-1" for="qrUrlInput">Link Tujuan Barcode QR (Otomatis Update di Semua Perangkat)</label>
             <input id="qrUrlInput" type="url" class="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm" placeholder="https://mahadewa.id" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-zinc-700 mb-1" for="sheetUrlInput">URL Google Apps Script (Simpan Form ke Spreadsheet)</label>
-            <input id="sheetUrlInput" type="url" class="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm" placeholder="https://script.google.com/macros/s/.../exec" />
+            <label class="block text-xs font-bold text-zinc-700 mb-1" for="gasUrlInput">URL Google Apps Script (/exec)</label>
+            <input id="gasUrlInput" type="url" class="w-full px-3 py-2 rounded-xl border border-zinc-200 text-sm" placeholder="https://script.google.com/macros/s/.../exec" />
+            <p class="text-[11px] text-zinc-400 mt-1">Agar semua perangkat HP/laptop tersinkron otomatis tanpa setting manual, tempelkan juga URL ini ke <code>DEFAULT_GAS_URL</code> di ke-4 file HTML.</p>
           </div>
-          <button id="saveSettingsBtn" type="button" class="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold">Simpan Pengaturan</button>
-          <span id="saveMsg" class="hidden text-xs font-bold text-emerald-600 ml-2">Tersimpan!</span>
+          <button id="saveSettingsBtn" type="button" class="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold">Simpan &amp; Sinkronkan ke Semua Perangkat</button>
+          <span id="saveMsg" class="hidden text-xs font-bold text-emerald-600 ml-2">✅ Tersinkron!</span>
         </section>
 
         <section class="bg-white rounded-3xl shadow-lg border border-zinc-200/80 p-5">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h2 class="text-base font-extrabold">2. Data Pengunjung (<span id="vCount">0</span>)</h2>
-            <div class="flex gap-2">
-              <button id="syncSheetBtn" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">☁️ Simpan ke Spreadsheet</button>
+            <h2 class="text-base font-extrabold">2. Buku Tamu Pengunjung (<span id="vCount">0</span>)</h2>
+            <div class="flex flex-wrap gap-2">
+              <button id="refreshNowBtn" type="button" class="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold">🔄 Tarik Data</button>
               <button id="exportXlsxBtn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">📥 Download Excel (.xlsx)</button>
               <button id="clearVisBtn" type="button" class="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold">Hapus</button>
             </div>
@@ -94,7 +92,6 @@
         </section>
       </div>
 
-      <!-- Right: Menu & Hadiah + Riwayat -->
       <div class="lg:col-span-5 space-y-6">
         <section class="bg-white rounded-3xl shadow-lg border border-zinc-200/80 p-5">
           <div class="flex items-center justify-between mb-3">
@@ -121,78 +118,131 @@
 
   <script>
 
+// TEMPEL URL WEB APP GOOGLE APPS SCRIPT ANDA DI BAWAH INI AGAR SEMUA PERANGKAT TERSINKRON REAL-TIME:
+const DEFAULT_GAS_URL = "";
+
 const KEYS = {
-  prizes: "mahadewa_sw_prizes_v3",
-  visitors: "mahadewa_sw_visitors_v3",
-  history: "mahadewa_sw_history_v3",
-  settings: "mahadewa_sw_settings_v3"
+  gasUrl: "mahadewa_gas_url_v4",
+  config: "mahadewa_config_v4",
+  visitors: "mahadewa_visitors_v4"
 };
-const DEFAULT_SETTINGS = {
+const DEFAULT_CONFIG = {
   adminPin: "2026",
   qrUrl: "https://mahadewa.id",
-  sheetWebhookUrl: "",
-  soundEnabled: true,
   allowQr: true,
   allowForm: true,
   allowSpin: true,
-  redirectAfterForm: true
+  soundEnabled: true,
+  prizes: [
+    { id: 1, name: "TWS Robot Encobuds 4", weight: 1, color: "#DC2626", text: "#FFFFFF" },
+    { id: 2, name: "Converter NODX 7in1", weight: 1, color: "#18181B", text: "#FFFFFF" },
+    { id: 3, name: "Gantungan Kunci Logitech", weight: 2, color: "#F59E0B", text: "#18181B" },
+    { id: 4, name: "Kaos Acer", weight: 1, color: "#FFFFFF", text: "#18181B" },
+    { id: 5, name: "Mouse Robot M270", weight: 1, color: "#B91C1C", text: "#FFFFFF" },
+    { id: 6, name: "Kipas Mahadewa", weight: 2, color: "#27272A", text: "#FACC15" },
+    { id: 7, name: "Pensil Logitech", weight: 3, color: "#E11D48", text: "#FFFFFF" }
+  ],
+  history: []
 };
-const DEFAULT_PRIZES = [
-  { id: 1, name: "TWS Robot Encobuds 4", weight: 1, color: "#DC2626", text: "#FFFFFF" },
-  { id: 2, name: "Converter NODX 7in1", weight: 1, color: "#18181B", text: "#FFFFFF" },
-  { id: 3, name: "Gantungan Kunci Logitech", weight: 2, color: "#F59E0B", text: "#18181B" },
-  { id: 4, name: "Kaos Acer", weight: 1, color: "#FFFFFF", text: "#18181B" },
-  { id: 5, name: "Mouse Robot M270", weight: 1, color: "#B91C1C", text: "#FFFFFF" },
-  { id: 6, name: "Kipas Mahadewa", weight: 2, color: "#27272A", text: "#FACC15" },
-  { id: 7, name: "Pensil Logitech", weight: 3, color: "#E11D48", text: "#FFFFFF" }
-];
 function loadLS(k, fb) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch { return fb; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
-function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.settings, {})); }
+function getGasUrl() {
+  const u = new URLSearchParams(window.location.search).get("gas");
+  if (u) { saveLS(KEYS.gasUrl, u); return u; }
+  return DEFAULT_GAS_URL || loadLS(KEYS.gasUrl, "");
+}
+function getLocalConfig() {
+  const saved = loadLS(KEYS.config, {});
+  return Object.assign({}, DEFAULT_CONFIG, saved, {
+    prizes: Array.isArray(saved.prizes) && saved.prizes.length ? saved.prizes : DEFAULT_CONFIG.prizes,
+    history: Array.isArray(saved.history) ? saved.history : []
+  });
+}
+async function fetchCloudState() {
+  const url = getGasUrl();
+  if (!url) return null;
+  try {
+    const res = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && data.status === "ok") {
+      if (data.config && Object.keys(data.config).length) {
+        const merged = Object.assign({}, DEFAULT_CONFIG, data.config);
+        saveLS(KEYS.config, merged);
+      }
+      if (Array.isArray(data.visitors)) {
+        saveLS(KEYS.visitors, data.visitors);
+      }
+      return data;
+    }
+  } catch {}
+  return null;
+}
+async function postCloud(payload) {
+  const url = getGasUrl();
+  if (!url) return false;
+  try {
+    await fetch(url, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+    return true;
+  } catch { return false; }
+}
 
-    let prizes = loadLS(KEYS.prizes, DEFAULT_PRIZES);
-    let nextId = prizes.reduce((m, p) => Math.max(m, p.id), 0) + 1;
-    const PAL = [
-      { color: "#DC2626", text: "#FFFFFF" }, { color: "#18181B", text: "#FFFFFF" },
-      { color: "#F59E0B", text: "#18181B" }, { color: "#FFFFFF", text: "#18181B" }
-    ];
+    let isLoggedIn = false;
+    const PAL = [{ color: "#DC2626", text: "#FFFFFF" }, { color: "#18181B", text: "#FFFFFF" }, { color: "#F59E0B", text: "#18181B" }, { color: "#FFFFFF", text: "#18181B" }];
 
-    document.getElementById("loginForm").addEventListener("submit", (e) => {
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (document.getElementById("pinInput").value === getSettings().adminPin) {
+      if (document.getElementById("pinInput").value === getLocalConfig().adminPin) {
+        isLoggedIn = true;
         document.getElementById("loginGate").classList.add("hidden");
         document.getElementById("adminDash").classList.remove("hidden");
+        await fetchCloudState();
         initAdmin();
+        setInterval(async () => {
+          if (!isLoggedIn) return;
+          await fetchCloudState();
+          renderVisitors();
+          renderHistory();
+        }, 4000);
       } else {
         document.getElementById("pinErr").classList.remove("hidden");
       }
     });
 
     function initAdmin() {
-      const s = getSettings();
+      const s = getLocalConfig();
       document.getElementById("allowQr").checked = s.allowQr;
       document.getElementById("allowForm").checked = s.allowForm;
       document.getElementById("allowSpin").checked = s.allowSpin;
       document.getElementById("soundEnabled").checked = s.soundEnabled;
       document.getElementById("qrUrlInput").value = s.qrUrl;
-      document.getElementById("sheetUrlInput").value = s.sheetWebhookUrl;
-      renderVisitors();
-      renderPrizes();
-      renderHistory();
+      document.getElementById("gasUrlInput").value = getGasUrl();
+      renderVisitors(); renderPrizes(); renderHistory();
     }
 
-    document.getElementById("saveSettingsBtn").addEventListener("click", () => {
-      const s = getSettings();
-      s.allowQr = document.getElementById("allowQr").checked;
-      s.allowForm = document.getElementById("allowForm").checked;
-      s.allowSpin = document.getElementById("allowSpin").checked;
-      s.soundEnabled = document.getElementById("soundEnabled").checked;
-      s.qrUrl = document.getElementById("qrUrlInput").value.trim() || "https://mahadewa.id";
-      s.sheetWebhookUrl = document.getElementById("sheetUrlInput").value.trim();
-      saveLS(KEYS.settings, s);
+    async function pushConfig(cfg) {
+      saveLS(KEYS.config, cfg);
+      await postCloud({ action: "save_config", config: cfg });
+    }
+
+    document.getElementById("saveSettingsBtn").addEventListener("click", async () => {
+      const gUrl = document.getElementById("gasUrlInput").value.trim();
+      if (gUrl) saveLS(KEYS.gasUrl, gUrl);
+      const cfg = getLocalConfig();
+      cfg.allowQr = document.getElementById("allowQr").checked;
+      cfg.allowForm = document.getElementById("allowForm").checked;
+      cfg.allowSpin = document.getElementById("allowSpin").checked;
+      cfg.soundEnabled = document.getElementById("soundEnabled").checked;
+      cfg.qrUrl = document.getElementById("qrUrlInput").value.trim() || "https://mahadewa.id";
+      await pushConfig(cfg);
       const m = document.getElementById("saveMsg");
       m.classList.remove("hidden");
-      setTimeout(() => m.classList.add("hidden"), 2000);
+      setTimeout(() => m.classList.add("hidden"), 2500);
     });
 
     function esc(t) { return String(t).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
@@ -202,15 +252,16 @@ function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.
       document.getElementById("vCount").textContent = v.length;
       document.getElementById("vBody").innerHTML = v.length ? v.map(x => `
         <tr><td class="p-2.5">${esc(x.time)}</td><td class="p-2.5 font-bold">${esc(x.name)}</td><td class="p-2.5">${esc(x.phone)}</td><td class="p-2.5">${esc(x.campus||"-")}</td><td class="p-2.5">${esc(x.interest)}</td></tr>
-      `).join("") : '<tr><td colspan="5" class="p-4 text-center text-zinc-400">Belum ada data.</td></tr>';
+      `).join("") : '<tr><td colspan="5" class="p-4 text-center text-zinc-400">Belum ada data pengunjung.</td></tr>';
     }
 
     function renderHistory() {
-      const h = loadLS(KEYS.history, []);
+      const h = getLocalConfig().history;
       document.getElementById("histList").innerHTML = h.length ? h.map(x => `<div class="flex justify-between p-2 bg-zinc-50 rounded-lg"><b>${esc(x.name)}</b><span>${esc(x.time)}</span></div>`).join("") : '<p class="text-zinc-400">Belum ada pemenang.</p>';
     }
 
     function renderPrizes() {
+      const cfg = getLocalConfig(), prizes = cfg.prizes;
       const tot = prizes.reduce((s, p) => s + Math.max(1, Number(p.weight) || 1), 0);
       document.getElementById("prizeList").innerHTML = prizes.map(p => `
         <div class="flex items-center gap-2 p-2 bg-zinc-50 rounded-xl" data-id="${p.id}">
@@ -220,72 +271,47 @@ function getSettings() { return Object.assign({}, DEFAULT_SETTINGS, loadLS(KEYS.
           <button type="button" class="dp text-red-600 font-bold px-1">✕</button>
         </div>
       `).join("");
-      document.querySelectorAll(".pn").forEach(i => i.addEventListener("input", e => {
-        const item = prizes.find(x => x.id === Number(e.target.closest("[data-id]").dataset.id));
-        if (item) { item.name = e.target.value || "Hadiah"; saveLS(KEYS.prizes, prizes); }
+      document.querySelectorAll(".pn").forEach(i => i.addEventListener("change", async e => {
+        const c = getLocalConfig(), item = c.prizes.find(x => x.id === Number(e.target.closest("[data-id]").dataset.id));
+        if (item) { item.name = e.target.value || "Hadiah"; await pushConfig(c); }
       }));
-      document.querySelectorAll(".pw").forEach(i => i.addEventListener("input", e => {
-        const item = prizes.find(x => x.id === Number(e.target.closest("[data-id]").dataset.id));
-        if (item) { item.weight = Math.max(1, Number(e.target.value) || 1); saveLS(KEYS.prizes, prizes); renderPrizes(); }
+      document.querySelectorAll(".pw").forEach(i => i.addEventListener("change", async e => {
+        const c = getLocalConfig(), item = c.prizes.find(x => x.id === Number(e.target.closest("[data-id]").dataset.id));
+        if (item) { item.weight = Math.max(1, Number(e.target.value) || 1); await pushConfig(c); renderPrizes(); }
       }));
-      document.querySelectorAll(".dp").forEach(b => b.addEventListener("click", e => {
-        if (prizes.length <= 2) return;
+      document.querySelectorAll(".dp").forEach(b => b.addEventListener("click", async e => {
+        const c = getLocalConfig(); if (c.prizes.length <= 2) return;
         const id = Number(e.target.closest("[data-id]").dataset.id);
-        prizes = prizes.filter(x => x.id !== id); saveLS(KEYS.prizes, prizes); renderPrizes();
+        c.prizes = c.prizes.filter(x => x.id !== id); await pushConfig(c); renderPrizes();
       }));
     }
 
-    document.getElementById("addPrizeForm").addEventListener("submit", (e) => {
+    document.getElementById("addPrizeForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const val = document.getElementById("newPrizeInput").value.trim();
-      if (!val) return;
-      const pal = PAL[prizes.length % PAL.length];
-      prizes.push({ id: nextId++, name: val, weight: 1, color: pal.color, text: pal.text });
-      saveLS(KEYS.prizes, prizes); document.getElementById("newPrizeInput").value = ""; renderPrizes();
+      const val = document.getElementById("newPrizeInput").value.trim(); if (!val) return;
+      const c = getLocalConfig(), nextId = c.prizes.reduce((m, p) => Math.max(m, p.id), 0) + 1;
+      const pal = PAL[c.prizes.length % PAL.length];
+      c.prizes.push({ id: nextId, name: val, weight: 1, color: pal.color, text: pal.text });
+      await pushConfig(c); document.getElementById("newPrizeInput").value = ""; renderPrizes();
     });
-    document.getElementById("resetPrizesBtn").addEventListener("click", () => { prizes = JSON.parse(JSON.stringify(DEFAULT_PRIZES)); saveLS(KEYS.prizes, prizes); renderPrizes(); });
-    document.getElementById("clearVisBtn").addEventListener("click", () => { saveLS(KEYS.visitors, []); renderVisitors(); });
-    document.getElementById("clearHistBtn").addEventListener("click", () => { saveLS(KEYS.history, []); renderHistory(); });
+    document.getElementById("resetPrizesBtn").addEventListener("click", async () => {
+      const c = getLocalConfig(); c.prizes = DEFAULT_CONFIG.prizes; await pushConfig(c); renderPrizes();
+    });
+    document.getElementById("clearVisBtn").addEventListener("click", async () => {
+      saveLS(KEYS.visitors, []); renderVisitors(); await postCloud({ action: "clear_visitors" });
+    });
+    document.getElementById("clearHistBtn").addEventListener("click", async () => {
+      const c = getLocalConfig(); c.history = []; await pushConfig(c); renderHistory();
+    });
+    document.getElementById("refreshNowBtn").addEventListener("click", async () => {
+      await fetchCloudState(); renderVisitors(); renderPrizes(); renderHistory();
+    });
     document.getElementById("exportXlsxBtn").addEventListener("click", () => {
       const v = loadLS(KEYS.visitors, []);
-      const rows = v.map((x, i) => ({
-        "No": i + 1,
-        "Waktu": x.time,
-        "Nama Lengkap": x.name,
-        "No. WhatsApp": x.phone,
-        "Kampus / Instansi": x.campus || "-",
-        "Minat Produk": x.interest
-      }));
+      const rows = v.map((x, i) => ({ "No": i + 1, "Waktu": x.time, "Nama Lengkap": x.name, "No. WhatsApp": x.phone, "Kampus / Instansi": x.campus || "-", "Minat Produk": x.interest }));
       const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: "Kosong" }]);
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Buku Tamu Pengunjung");
       XLSX.writeFile(wb, "Buku_Tamu_Pengunjung_Mahadewa.xlsx");
-    });
-
-    document.getElementById("syncSheetBtn").addEventListener("click", async () => {
-      const url = getSettings().sheetWebhookUrl;
-      const btn = document.getElementById("syncSheetBtn");
-      if (!url) {
-        btn.textContent = "Isi URL Apps Script dulu!";
-        setTimeout(() => { btn.textContent = "☁️ Simpan ke Spreadsheet"; }, 2200);
-        return;
-      }
-      const v = loadLS(KEYS.visitors, []);
-      if (!v.length) return;
-      btn.disabled = true;
-      btn.textContent = "Mengirim...";
-      try {
-        await fetch(url, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ rows: v.map(x => ({ time: x.time, name: x.name, phone: x.phone, campus: x.campus || "-", interest: x.interest })) })
-        });
-        btn.textContent = "✅ Terkirim ke Sheet!";
-      } catch {
-        btn.textContent = "❌ Gagal Kirim";
-      }
-      btn.disabled = false;
-      setTimeout(() => { btn.textContent = "☁️ Simpan ke Spreadsheet"; }, 2500);
     });
   </script>
 </body>
