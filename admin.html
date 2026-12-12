@@ -81,9 +81,12 @@
               <button id="clearVisBtn" type="button" class="px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold">Hapus</button>
             </div>
           </div>
-          <div class="overflow-x-auto border border-zinc-200 rounded-2xl">
+          <div class="mb-3">
+            <input id="vSearchInput" type="search" placeholder="🔍 Cari nama, No. WA, instansi, atau minat..." class="w-full px-3.5 py-2 rounded-xl border border-zinc-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-red-500" />
+          </div>
+          <div class="max-h-[340px] overflow-y-auto overflow-x-auto border border-zinc-200 rounded-2xl">
             <table class="w-full text-left text-xs">
-              <thead class="bg-zinc-50 border-b border-zinc-200 font-bold text-zinc-600">
+              <thead class="sticky top-0 z-10 bg-zinc-50 border-b border-zinc-200 font-bold text-zinc-600 shadow-sm">
                 <tr><th class="p-2.5">Waktu</th><th class="p-2.5">Nama</th><th class="p-2.5">No. WA</th><th class="p-2.5">Instansi</th><th class="p-2.5">Minat</th></tr>
               </thead>
               <tbody id="vBody" class="divide-y divide-zinc-100"></tbody>
@@ -106,11 +109,14 @@
         </section>
 
         <section class="bg-white rounded-3xl shadow-lg border border-zinc-200/80 p-5">
-          <div class="flex items-center justify-between mb-3">
-            <h2 class="text-base font-extrabold">4. Riwayat Pemenang</h2>
-            <button id="clearHistBtn" type="button" class="text-xs text-zinc-500">Bersihkan</button>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <h2 class="text-base font-extrabold">4. Riwayat Pemenang (<span id="hCount">0</span>)</h2>
+            <div class="flex items-center gap-2">
+              <button id="exportHistXlsxBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">📥 Excel</button>
+              <button id="clearHistBtn" type="button" class="text-xs text-zinc-500 hover:text-zinc-800">Bersihkan</button>
+            </div>
           </div>
-          <div id="histList" class="space-y-2 max-h-[180px] overflow-y-auto text-xs"></div>
+          <div id="histList" class="space-y-2 max-h-[220px] overflow-y-auto text-xs"></div>
         </section>
       </div>
     </div>
@@ -124,7 +130,8 @@ const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbzwFf40hx6p2i2d
 const KEYS = {
   gasUrl: "mahadewa_gas_url_v4",
   config: "mahadewa_config_v4",
-  visitors: "mahadewa_visitors_v4"
+  visitors: "mahadewa_visitors_v4",
+  spinHistory: "mahadewa_spin_history_v4"
 };
 const DEFAULT_CONFIG = {
   adminPin: "2026",
@@ -172,6 +179,9 @@ async function fetchCloudState() {
       }
       if (Array.isArray(data.visitors)) {
         saveLS(KEYS.visitors, data.visitors);
+      }
+      if (Array.isArray(data.spinHistory)) {
+        saveLS(KEYS.spinHistory, data.spinHistory);
       }
       return data;
     }
@@ -248,16 +258,21 @@ async function postCloud(payload) {
     function esc(t) { return String(t).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
 
     function renderVisitors() {
-      const v = loadLS(KEYS.visitors, []);
-      document.getElementById("vCount").textContent = v.length;
+      const allV = loadLS(KEYS.visitors, []);
+      const q = (document.getElementById("vSearchInput")?.value || "").trim().toLowerCase();
+      const v = q ? allV.filter(x => [x.time, x.name, x.phone, x.campus, x.interest].some(f => String(f || "").toLowerCase().includes(q))) : allV;
+      document.getElementById("vCount").textContent = allV.length;
       document.getElementById("vBody").innerHTML = v.length ? v.map(x => `
-        <tr><td class="p-2.5">${esc(x.time)}</td><td class="p-2.5 font-bold">${esc(x.name)}</td><td class="p-2.5">${esc(x.phone)}</td><td class="p-2.5">${esc(x.campus||"-")}</td><td class="p-2.5">${esc(x.interest)}</td></tr>
-      `).join("") : '<tr><td colspan="5" class="p-4 text-center text-zinc-400">Belum ada data pengunjung.</td></tr>';
+        <tr class="hover:bg-red-50/40 transition-colors"><td class="p-2.5 whitespace-nowrap text-zinc-500">${esc(x.time)}</td><td class="p-2.5 font-bold">${esc(x.name)}</td><td class="p-2.5 whitespace-nowrap">${esc(x.phone)}</td><td class="p-2.5">${esc(x.campus||"-")}</td><td class="p-2.5">${esc(x.interest)}</td></tr>
+      `).join("") : `<tr><td colspan="5" class="p-4 text-center text-zinc-400">${q ? "Data tidak ditemukan." : "Belum ada data pengunjung."}</td></tr>`;
     }
 
+    document.getElementById("vSearchInput").addEventListener("input", renderVisitors);
+
     function renderHistory() {
-      const h = getLocalConfig().history;
-      document.getElementById("histList").innerHTML = h.length ? h.map(x => `<div class="flex justify-between p-2 bg-zinc-50 rounded-lg"><b>${esc(x.name)}</b><span>${esc(x.time)}</span></div>`).join("") : '<p class="text-zinc-400">Belum ada pemenang.</p>';
+      const h = loadLS(KEYS.spinHistory, []);
+      document.getElementById("hCount").textContent = h.length;
+      document.getElementById("histList").innerHTML = h.length ? h.map(x => `<div class="flex justify-between gap-2 p-2 bg-zinc-50 rounded-lg"><b>${esc(x.name)}</b><span class="text-zinc-500 whitespace-nowrap">${esc(x.time)}</span></div>`).join("") : '<p class="text-zinc-400">Belum ada pemenang.</p>';
     }
 
     function renderPrizes() {
@@ -301,7 +316,7 @@ async function postCloud(payload) {
       saveLS(KEYS.visitors, []); renderVisitors(); await postCloud({ action: "clear_visitors" });
     });
     document.getElementById("clearHistBtn").addEventListener("click", async () => {
-      const c = getLocalConfig(); c.history = []; await pushConfig(c); renderHistory();
+      saveLS(KEYS.spinHistory, []); renderHistory(); await postCloud({ action: "clear_spins" });
     });
     document.getElementById("refreshNowBtn").addEventListener("click", async () => {
       await fetchCloudState(); renderVisitors(); renderPrizes(); renderHistory();
@@ -312,6 +327,13 @@ async function postCloud(payload) {
       const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: "Kosong" }]);
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Buku Tamu Pengunjung");
       XLSX.writeFile(wb, "Buku_Tamu_Pengunjung_Mahadewa.xlsx");
+    });
+    document.getElementById("exportHistXlsxBtn").addEventListener("click", () => {
+      const h = loadLS(KEYS.spinHistory, []);
+      const rows = h.map((x, i) => ({ "No": i + 1, "Waktu": x.time, "Hadiah": x.name }));
+      const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: "Kosong" }]);
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Riwayat Spin Wheel");
+      XLSX.writeFile(wb, "Riwayat_SpinWheel_Mahadewa.xlsx");
     });
   </script>
 </body>
