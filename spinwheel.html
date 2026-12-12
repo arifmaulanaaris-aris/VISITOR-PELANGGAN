@@ -69,7 +69,8 @@ const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbzwFf40hx6p2i2d
 const KEYS = {
   gasUrl: "mahadewa_gas_url_v4",
   config: "mahadewa_config_v4",
-  visitors: "mahadewa_visitors_v4"
+  visitors: "mahadewa_visitors_v4",
+  spinHistory: "mahadewa_spin_history_v4"
 };
 const DEFAULT_CONFIG = {
   adminPin: "2026",
@@ -117,6 +118,9 @@ async function fetchCloudState() {
       }
       if (Array.isArray(data.visitors)) {
         saveLS(KEYS.visitors, data.visitors);
+      }
+      if (Array.isArray(data.spinHistory)) {
+        saveLS(KEYS.spinHistory, data.spinHistory);
       }
       return data;
     }
@@ -215,10 +219,11 @@ async function postCloud(payload) {
         else {
           isSpinning = false; spinBtn.disabled = false;
           const w = prizes[idx];
-          const latest = getLocalConfig();
-          latest.history.unshift({ name: w.name, time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) });
-          saveLS(KEYS.config, latest);
-          postCloud({ action: "save_config", config: latest });
+          const nowStr = new Date().toLocaleString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+          const spinList = loadLS(KEYS.spinHistory, []);
+          spinList.unshift({ name: w.name, time: nowStr });
+          saveLS(KEYS.spinHistory, spinList);
+          postCloud({ action: "add_spin", name: w.name, time: nowStr });
           playWin();
           if (typeof confetti === "function") confetti({ particleCount: 90, spread: 75, origin: { y: 0.55 } });
           document.getElementById("winnerName").textContent = w.name;
