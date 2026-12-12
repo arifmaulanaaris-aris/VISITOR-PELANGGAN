@@ -72,6 +72,12 @@ const KEYS = {
   visitors: "mahadewa_visitors_v4",
   spinHistory: "mahadewa_spin_history_v4"
 };
+const WHEEL_PALETTE = [
+  { color: "#FFFFFF", text: "#18181B" }, // Putih
+  { color: "#800020", text: "#FFFFFF" }, // Maroon
+  { color: "#FACC15", text: "#18181B" }, // Kuning
+  { color: "#18181B", text: "#FFFFFF" }  // Hitam
+];
 const DEFAULT_CONFIG = {
   adminPin: "2026",
   qrUrl: "https://mahadewa.id",
@@ -80,13 +86,13 @@ const DEFAULT_CONFIG = {
   allowSpin: true,
   soundEnabled: true,
   prizes: [
-    { id: 1, name: "TWS Robot Encobuds 4", weight: 1, color: "#DC2626", text: "#FFFFFF" },
-    { id: 2, name: "Converter NODX 7in1", weight: 1, color: "#18181B", text: "#FFFFFF" },
-    { id: 3, name: "Gantungan Kunci Logitech", weight: 2, color: "#F59E0B", text: "#18181B" },
-    { id: 4, name: "Kaos Acer", weight: 1, color: "#FFFFFF", text: "#18181B" },
-    { id: 5, name: "Mouse Robot M270", weight: 1, color: "#B91C1C", text: "#FFFFFF" },
-    { id: 6, name: "Kipas Mahadewa", weight: 2, color: "#27272A", text: "#FACC15" },
-    { id: 7, name: "Pensil Logitech", weight: 3, color: "#E11D48", text: "#FFFFFF" }
+    { id: 1, name: "TWS Robot Encobuds 4", weight: 1, color: "#FFFFFF", text: "#18181B" },
+    { id: 2, name: "Converter NODX 7in1", weight: 1, color: "#800020", text: "#FFFFFF" },
+    { id: 3, name: "Gantungan Kunci Logitech", weight: 2, color: "#FACC15", text: "#18181B" },
+    { id: 4, name: "Kaos Acer", weight: 1, color: "#18181B", text: "#FFFFFF" },
+    { id: 5, name: "Mouse Robot M270", weight: 1, color: "#FFFFFF", text: "#18181B" },
+    { id: 6, name: "Kipas Mahadewa", weight: 2, color: "#800020", text: "#FFFFFF" },
+    { id: 7, name: "Pensil Logitech", weight: 3, color: "#FACC15", text: "#18181B" }
   ],
   history: []
 };
@@ -97,10 +103,21 @@ function getGasUrl() {
   if (u) { saveLS(KEYS.gasUrl, u); return u; }
   return DEFAULT_GAS_URL || loadLS(KEYS.gasUrl, "");
 }
+function normalizePrizes(list) {
+  const src = Array.isArray(list) && list.length ? list : DEFAULT_CONFIG.prizes;
+  return src.map((p, i) => {
+    let palIdx = i % WHEEL_PALETTE.length;
+    if (src.length > 1 && i === src.length - 1 && palIdx === 0) {
+      palIdx = 1; // Hindari Putih bertemu Putih di batas akhir-awal
+    }
+    const pal = WHEEL_PALETTE[palIdx];
+    return Object.assign({}, p, { color: pal.color, text: pal.text });
+  });
+}
 function getLocalConfig() {
   const saved = loadLS(KEYS.config, {});
   return Object.assign({}, DEFAULT_CONFIG, saved, {
-    prizes: Array.isArray(saved.prizes) && saved.prizes.length ? saved.prizes : DEFAULT_CONFIG.prizes,
+    prizes: normalizePrizes(saved.prizes),
     history: Array.isArray(saved.history) ? saved.history : []
   });
 }
@@ -114,6 +131,7 @@ async function fetchCloudState() {
     if (data && data.status === "ok") {
       if (data.config && Object.keys(data.config).length) {
         const merged = Object.assign({}, DEFAULT_CONFIG, data.config);
+        merged.prizes = normalizePrizes(merged.prizes);
         saveLS(KEYS.config, merged);
       }
       if (Array.isArray(data.visitors)) {
@@ -141,24 +159,78 @@ async function postCloud(payload) {
   } catch { return false; }
 }
 
-    let currentAngle = 0, isSpinning = false, audioCtx = null, bulbPhase = 0;
+    let currentAngle = 0, isSpinning = false, audioCtx = null, noiseBuf = null, bulbPhase = 0;
     const canvas = document.getElementById("wheelCanvas"), ctx = canvas.getContext("2d");
     const spinBtn = document.getElementById("spinBtn"), pointer = document.getElementById("wheelPointer");
 
-    function initAudio() { if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); } if (audioCtx && audioCtx.state === "suspended") audioCtx.resume(); }
+    function initAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          audioCtx = new AC();
+          const len = Math.floor(audioCtx.sampleRate * 0.03);
+          noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const data = noiseBuf.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+        }
+      }
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    }
+
     function playTick() {
       if (!getLocalConfig().soundEnabled || !audioCtx) return;
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      if (noiseBuf) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuf;
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(1900, now);
+        bp.Q.setValueAtTime(2.2, now);
+        const ng = audioCtx.createGain();
+        ng.gain.setValueAtTime(0.45, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
+        src.connect(bp); bp.connect(ng); ng.connect(audioCtx.destination);
+        src.start(now);
+      }
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = "triangle"; o.frequency.setValueAtTime(780, audioCtx.currentTime); o.frequency.exponentialRampToValueAtTime(280, audioCtx.currentTime + 0.035);
-      g.gain.setValueAtTime(0.14, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.04);
-      o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.045);
+      o.type = "sine";
+      o.frequency.setValueAtTime(620, now);
+      o.frequency.exponentialRampToValueAtTime(160, now + 0.022);
+      g.gain.setValueAtTime(0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.024);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(now); o.stop(now + 0.025);
     }
+
     function playWin() {
       if (!getLocalConfig().soundEnabled || !audioCtx) return;
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-        const o = audioCtx.createOscillator(), g = audioCtx.createGain(), st = audioCtx.currentTime + i * 0.09;
-        o.frequency.setValueAtTime(f, st); g.gain.setValueAtTime(0.18, st); g.gain.exponentialRampToValueAtTime(0.001, st + 0.35);
-        o.connect(g); g.connect(audioCtx.destination); o.start(st); o.stop(st + 0.36);
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const notes = [
+        { f: 523.25, t: 0.00, d: 0.14 },
+        { f: 659.25, t: 0.11, d: 0.14 },
+        { f: 783.99, t: 0.22, d: 0.14 },
+        { f: 1046.50, t: 0.34, d: 0.55 },
+        { f: 523.25, t: 0.34, d: 0.55 },
+        { f: 659.25, t: 0.34, d: 0.55 },
+        { f: 783.99, t: 0.34, d: 0.55 }
+      ];
+      notes.forEach(n => {
+        const o = audioCtx.createOscillator();
+        const flt = audioCtx.createBiquadFilter();
+        const g = audioCtx.createGain();
+        o.type = "triangle";
+        o.frequency.setValueAtTime(n.f, now + n.t);
+        flt.type = "lowpass";
+        flt.frequency.setValueAtTime(3200, now + n.t);
+        g.gain.setValueAtTime(0.001, now + n.t);
+        g.gain.linearRampToValueAtTime(0.18, now + n.t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+        o.connect(flt); flt.connect(g); g.connect(audioCtx.destination);
+        o.start(now + n.t);
+        o.stop(now + n.t + n.d + 0.02);
       });
     }
 
@@ -203,17 +275,23 @@ async function postCloud(payload) {
       let r = Math.random() * tot, idx = 0;
       for (let i = 0; i < prizes.length; i++) { r -= Math.max(1, Number(prizes[i].weight) || 1); if (r <= 0) { idx = i; break; } }
       const slice = (Math.PI * 2) / prizes.length;
+      const pegStep = slice / 2;
       const des = (Math.PI * 2 - (idx + 0.5) * slice + (Math.random() - 0.5) * slice * 0.55) % (Math.PI * 2);
       const cur = ((currentAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       let delta = des - cur; if (delta < 0) delta += Math.PI * 2;
       const totalDelta = (5 + Math.floor(Math.random() * 3)) * Math.PI * 2 + delta;
       const startA = currentAngle, startT = performance.now();
-      let lastS = -1;
+      let lastPeg = Math.floor(startA / pegStep);
       function anim(now) {
         const t = Math.min(1, (now - startT) / 4800);
         currentAngle = startA + totalDelta * (1 - Math.pow(1 - t, 5));
-        const curS = Math.floor(((((-currentAngle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / slice);
-        if (curS !== lastS) { lastS = curS; playTick(); pointer.style.transform = "rotate(-14deg)"; setTimeout(() => pointer.style.transform = "rotate(0deg)", 55); }
+        const curPeg = Math.floor(currentAngle / pegStep);
+        if (curPeg !== lastPeg) {
+          lastPeg = curPeg;
+          playTick();
+          pointer.style.transform = "rotate(-16deg)";
+          setTimeout(() => pointer.style.transform = "rotate(0deg)", 55);
+        }
         drawWheel();
         if (t < 1) requestAnimationFrame(anim);
         else {
@@ -233,6 +311,10 @@ async function postCloud(payload) {
       }
       requestAnimationFrame(anim);
     }
+    ["pointerdown", "touchstart"].forEach(ev => {
+      spinBtn.addEventListener(ev, initAudio, { passive: true });
+      document.getElementById("centerSpinBtn").addEventListener(ev, initAudio, { passive: true });
+    });
     spinBtn.addEventListener("click", spin);
     document.getElementById("centerSpinBtn").addEventListener("click", spin);
     document.getElementById("closeWinnerBtn").addEventListener("click", () => { document.getElementById("winnerModal").classList.add("hidden"); document.getElementById("winnerModal").classList.remove("flex"); });
